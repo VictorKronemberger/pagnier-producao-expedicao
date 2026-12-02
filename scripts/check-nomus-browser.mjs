@@ -12,7 +12,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
 const order={id:'PV TESTE',codigo:'PV TESTE',cliente:'Cliente de teste',liberacao:'released',vinculo:'linked',criacao:'2026-10-25',ordens:[{id:'OP TESTE',nome:'OP TESTE',produto:'Produto teste 10g',quantidade:'80',unidade:'UNID',criacao:'2026-10-25'}]};
 order.ordens[0].quantidadeProduzida='80';order.ordens[0].producaoConsultadaEm='2026-10-25T12:00:00.000Z';
 order.itens=[{item:'00010',produto:'Produto atendido',quantidade:'2',unidade:'UNID',status:4},{item:'00020',produto:'Produto teste 10g',quantidade:'80',unidade:'UNID',status:2}];order.pedidoConsultadoEm='2026-10-25T12:00:00.000Z';
-const snapshot={consultadoEm:'2026-10-25T12:00:00Z',ordensConsultadas:1,grupos:[order],pedidos:[order],semVinculo:[
+const snapshot={labelWarnings:[{id:'OP9999',sku:'ETTEST',produto:'Etiqueta teste',status:'Liberada',pedidos:['PV TESTE'],checkedAt:'2026-10-25T12:00:00Z'}],consultadoEm:'2026-10-25T12:00:00Z',ordensConsultadas:1,grupos:[order],pedidos:[order],semVinculo:[
 {id:'OP9001',nome:'OP9001',produto:'Produto ativo',quantidade:'2',unidade:'UNID',criacao:'2026-10-25',situacaoNomus:'Liberada'},
 {id:'OP9002',nome:'OP9002',produto:'Produto cancelado',quantidade:'2',unidade:'UNID',criacao:'2026-10-25',situacaoNomus:'Cancelada'},
 {id:'OP9003',nome:'OP9003',produto:'Interna cancelada',quantidade:'4',unidade:'KG',criacao:'2026-10-25',situacaoNomus:'Cancelada'},
@@ -51,6 +51,11 @@ try {
  await send('Page.enable');await send('Runtime.enable');await send('Fetch.enable',{patterns:[{urlPattern:base+'/api/*',requestStage:'Request'}]});
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
  await navigate();await until('!!document.querySelector(".nomus-capture time")');
+ assert.match(await evaluate('document.querySelector("section[aria-label]").textContent'),/corrigir no Nomus/);
+ await evaluate('document.querySelector("section[aria-label] summary").click()');
+ assert.match(await evaluate('document.querySelector("section[aria-label]").innerText'),/OP9999.*ETTEST/s);
+ assert(!(await evaluate('document.querySelector(".kanban").innerText')).includes('OP9999'));
+ await shot('label-op-warning');
  assert.equal(await evaluate('document.querySelector(".nomus-capture time").dateTime'),lastCapture);
  assert.match(await evaluate('document.querySelector(".nomus-capture time").textContent'),/09:00/);
  assert.equal(await evaluate('document.querySelector(".nomus-scan-progress")===null'),true);

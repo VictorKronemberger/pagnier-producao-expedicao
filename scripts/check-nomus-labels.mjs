@@ -24,3 +24,20 @@ const pending=structuredClone(seed);pending.productionBatch={names:['OP1'],ids:[
 assert.equal(productionRequest(pending,['OP1'],Date.now()),null);
 const cleaned=withoutLabels(structuredClone(seed));assert.equal(cleaned.orders[1].items.length,2,'retain raw commercial release facts');
 console.log('OK label exclusion: cached cards, totals, sales items, production requests, stale batches and no product-catalog sweep.');
+
+const raw={nome:'OP9',id:9,idEmpresa:1,idProduto:1,descricaoProduto:'Etiqueta Tsunu',codigoProduto:'ETTS0102',status:'Liberada',dataHoraCriacao:'02/12/2026',itensPedido:[{idPedido:1}]};
+const scan=async(state,rows)=>syncStep({...state,turn:1,nextAt:0},'fixture',{now:'2026-12-02T15:00:00Z',fetcher:async()=>Response.json(rows)});
+let reported=await scan(seed,[raw]);
+let alerts=publicSync(reported,true).snapshot.labelWarnings;
+assert.equal(alerts.filter(a=>a.id==='OP9').length,1);
+assert.deepEqual(alerts.find(a=>a.id==='OP9').pedidos,['PD1']);
+assert(!publicSync(reported,true).snapshot.grupos.flatMap(g=>g.ordens).some(o=>o.id==='OP9'));
+reported=await scan(reported,[raw]);
+assert.equal(publicSync(reported,true).snapshot.labelWarnings.filter(a=>a.id==='OP9').length,1);
+const failed=await syncStep({...reported,turn:1,nextAt:0},'fixture',{fetcher:async()=>new Response('',{status:503})});
+assert(failed.labelAlerts.OP9,'A failed read must preserve the warning');
+for(const status of ['Cancelada','Encerrada'])assert(!(await scan(reported,[{...raw,status}])).labelAlerts.OP9);
+assert(!(await scan(reported,[{...raw,idProduto:2,descricaoProduto:'Rapé Tsunu'}])).labelAlerts.OP9,'Corrected product clears warning');
+assert(!(await scan(reported,[{...raw,idEmpresa:2}])).labelAlerts.OP9,'Excluded company clears warning');
+assert(!((await scan(seed,[{...raw,itensPedido:[{idPedido:1,nomeCliente:'Medicina Sagrada'}]}])).labelAlerts??{}).OP9);
+console.log('OK label warnings: persistent and deduplicated, linked order, recovery, cancellation, closure and company scope.');
