@@ -129,17 +129,13 @@ assert.equal(publicSync(opOnlyHydrated,true).snapshot.grupos[0].ordens[0].sku,'0
 await bootstrapNomus(opOnlyHydrated,'fixture',{fetcher:()=>{throw Error('Unexpected duplicate product read')}});
 console.log('OK legacy OP-only SKU hydration preserves leading zeros and completed pagination.');
 
-// Bulk SKU capture checkpoints catalog pagination and resumes after rate limiting.
-let bulkSaved;const bulkPaths=[];
-await assert.rejects(()=>bootstrapNomus(state,'fixture',{refreshProductCatalog:true,now:()=>serverTime,checkpoint:async s=>bulkSaved=structuredClone(s),fetcher:async(url,options)=>{
- assert.equal(options.method,'GET');const path=url.split('/rest/')[1];bulkPaths.push(path);
- return path==='produtos?pagina=1'?Response.json(Array.from({length:50},(_,i)=>({id:i+1,codigo:'000'+(i+1),descricao:'Fixture '+i,siglaUnidadeMedida:'UNID'}))):new Response('',{status:429});
-}}));
-assert.deepEqual(bulkPaths,['produtos?pagina=1','produtos?pagina=2']);
-assert.equal(bulkSaved.skuCatalogPage,2);assert(bulkSaved.retryAt);
-assert.equal(bulkSaved.products[1].sku,'0001');
-const bulkResumePaths=[];
-const bulkDone=await bootstrapNomus(bulkSaved,'fixture',{refreshProductCatalog:true,now:()=>serverTime,fetcher:async url=>{bulkResumePaths.push(url.split('/rest/')[1]);return Response.json([])}});
-assert.deepEqual(bulkResumePaths,['produtos?pagina=2']);assert(!bulkDone.skuCatalogPage);assert(!bulkDone.retryAt);
-assert.deepEqual(bulkDone.orders,state.orders);
-console.log('OK bulk product SKUs: GET only, pagination, checkpoint, throttle recovery and unchanged orders.');
+// Explicit SKU refresh only reads the products used by visible orders/OPs.
+const targeted=[];
+const refreshed=await bootstrapNomus(state,'fixture',{refreshProductCatalog:true,fetcher:async url=>{
+ const path=url.split('/rest/')[1];targeted.push(path);
+ assert.match(path,/^produtos\/\d+$/);
+ return Response.json({codigo:'000'+path.split('/')[1],descricao:'Refreshed',siglaUnidadeMedida:'UNID',nomeTipoProduto:'Produto acabado'});
+}});
+assert.deepEqual(new Set(targeted),new Set(['produtos/7','produtos/8']));
+assert.deepEqual(refreshed.orders,state.orders);
+console.log('OK targeted SKU refresh: visible products only, no label catalog scan.');
